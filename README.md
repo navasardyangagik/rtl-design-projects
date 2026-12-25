@@ -1,8 +1,13 @@
-# Verilog Projects
+# RTL Design Projects
 
 Two RTL designs written in SystemVerilog. The 8-bit ALU computes a result from the current inputs. The traffic light controller uses a counter and a state register to sequence three phases over 15 clock cycles.
 
-## [8-bit arithmetic logic unit](alu-design.sv)
+| Project | RTL | Testbench |
+| --- | --- | --- |
+| 8-bit ALU | [alu-design.sv](alu/alu-design.sv) | Pending |
+| Traffic light FSM | [traffic-light-controller-fsm.sv](traffic-light/traffic-light-controller-fsm.sv) | [traffic_light_testbench.sv](traffic-light/traffic_light_testbench.sv) |
+
+## 8-bit arithmetic logic unit
 
 **Top module** `ALU_top_module`
 
@@ -19,7 +24,7 @@ Five combinational modules operate on the same unsigned operands, `A[7:0]` and `
 
 The adder and subtractor keep a ninth bit for carry or borrow. For example, adding `8'hFF` and `8'h01` produces `8'h00` with carry set. Subtracting `8'h01` from `8'h00` produces `8'hFF` with borrow set.
 
-## [Traffic light controller](traffic-light-controller-fsm.sv)
+## Traffic light controller
 
 **Top module** `traffic_light_top`
 
@@ -34,13 +39,29 @@ A 3-bit counter runs from 0 through 4. When the count reaches 4, `advance` goes 
 
 The active-high synchronous reset clears both registers on a rising edge. The unused state `11` returns to `00` on the next rising edge regardless of `advance`. The top module exposes the phase code directly, leaving the mapping to individual lamps to the surrounding circuit.
 
-## Compile with Icarus Verilog
+## Run the traffic light simulation
 
-Run these commands from the repository root to check each design without generating an executable.
+From the repository root, use Icarus Verilog to compile the controller and its self-checking testbench together.
 
 ```sh
-iverilog -g2012 -t null -s ALU_top_module alu-design.sv
-iverilog -g2012 -t null -s traffic_light_top traffic-light-controller-fsm.sv
+iverilog -g2012 -s tb -o traffic_light.vvp traffic-light/traffic-light-controller-fsm.sv traffic-light/traffic_light_testbench.sv
+vvp traffic_light.vvp
 ```
 
-These commands check syntax and module connections. Functional simulation requires a testbench.
+The testbench generates a 10 ns clock and checks the state, counter, and advance signal after each rising edge. It asserts reset while advance is high to verify reset priority, then checks that the sequence restarts. A mismatch stops the simulation.
+
+Expected output on success
+
+```text
+PASS: 44 clock-edge checks; reset, five-cycle timing, state sequence and restart.
+```
+
+Open the generated waveform with `gtkwave dump.vcd` to inspect `clk`, `reset`, `dut.timer.count`, `dut.advance_wire`, and `q`.
+
+## Compile the ALU
+
+The ALU currently has no testbench. This command checks syntax and module connections only.
+
+```sh
+iverilog -g2012 -t null -s ALU_top_module alu/alu-design.sv
+```
