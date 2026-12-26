@@ -91,6 +91,9 @@ module ALU_top_module (
   input [2:0] opcode,
   output [7:0] result,
   output carry
+  output zero,
+  output negative,
+  output overflow
 );
   
   // Internal Wires
@@ -101,11 +104,27 @@ module ALU_top_module (
   wire [7:0] xor_result;
   wire add_carry;
   wire sub_borrow;
+  wire add_overflow;
+  wire sub_overflow;
 
   // Assing our carry if there's an addition or subtraction opcode
   assign carry = opcode == 3'b000 ? add_carry :
                   opcode == 3'b001 ? sub_borrow :
                                       1'b0;
+
+  assign zero = (result == 8'b00000000);
+
+  assign negative = result[7];
+
+  assign add_overflow = (~A[7] & ~B[7] & result[7]) |
+                        (A[7] & B[7] & ~result[7]);
+
+  assign sub_overflow = (A[7] & ~B[7] & ~result[7]) |
+                        (~A[7] & B[7] & result[7]);
+
+  assign overflow = opcode == 3'b000 ? add_overflow :
+                    opcode == 3'b001 ? sub_overflow :
+                                        1'b0;
 
   // Module instantiations
   Adder adder_inst(
