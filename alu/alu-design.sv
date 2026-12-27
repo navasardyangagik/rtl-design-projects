@@ -90,7 +90,7 @@ module ALU_top_module (
   input [7:0] B,
   input [2:0] opcode,
   output [7:0] result,
-  output carry
+  output carry,
   output zero,
   output negative,
   output overflow
