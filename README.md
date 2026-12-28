@@ -1,28 +1,72 @@
+
 # RTL Design Projects
 
-Two RTL designs written in SystemVerilog. The 8-bit ALU computes a result from the current inputs. The traffic light controller uses a counter and a state register to sequence three phases over 15 clock cycles.
+Two SystemVerilog designs with self-checking testbenches. The 8-bit ALU passed **524,288 of 524,288 binary input combinations** in RTL simulation. The traffic light controller sequences three phases over 15 clock cycles.
 
-| Project | RTL | Testbench |
+| Project | RTL | Verification |
 | --- | --- | --- |
-| 8-bit ALU | [alu-design.sv](alu/alu-design.sv) | Pending |
-| Traffic light FSM | [traffic-light-controller-fsm.sv](traffic-light/traffic-light-controller-fsm.sv) | [traffic_light_testbench.sv](traffic-light/traffic_light_testbench.sv) |
+| 8-bit ALU | [ALU datapath](alu/alu-design.sv) | [17 directed cases](alu/alu_self_verification_testbench.sv) · [Exhaustive test](alu/alu_self_verification_testbench_FULL_TEST.sv) |
+| Traffic light FSM | [Controller and timer](traffic-light/traffic-light-controller-fsm.sv) | [44 clock-edge checks](traffic-light/traffic_light_testbench.sv) |
 
 ## 8-bit arithmetic logic unit
 
 **Top module** `ALU_top_module`
 
-Five combinational modules operate on the same unsigned operands, `A[7:0]` and `B[7:0]`, in parallel. A multiplexer selects the 8-bit result using `opcode[2:0]`. A separate selector drives the shared `carry` flag.
+Five combinational modules operate on `A[7:0]` and `B[7:0]` in parallel. A multiplexer selects the 8-bit result using `opcode[2:0]`. The ALU requires no clock or reset.
 
-| Opcode | Operation | `result[7:0]` | `carry` |
+| Opcode | Operation | Result (low 8 bits) | Carry or borrow |
 | :---: | --- | --- | --- |
-| `000` | Add | `A + B` | 1 if the sum exceeds 255 |
-| `001` | Subtract | `A - B` | 1 if `A < B` (borrow) |
+| `000` | Add | `A + B` | 1 if the unsigned sum exceeds 255 |
+| `001` | Subtract | `A - B` | 1 if unsigned `A < B` |
 | `010` | Bitwise AND | `A & B` | 0 |
 | `011` | Bitwise OR | `A \| B` | 0 |
 | `100` | Bitwise XOR | `A ^ B` | 0 |
-| `101`, `110`, `111` | Unused | `0` | 0 |
+| `101`, `110`, `111` | Reserved | `0` | 0 |
 
-The adder and subtractor keep a ninth bit for carry or borrow. For example, adding `8'hFF` and `8'h01` produces `8'h00` with carry set. Subtracting `8'h01` from `8'h00` produces `8'hFF` with borrow set.
+### Status flags
+
+Both testbenches report flags in **CZNV** order.
+
+| Flag | Output | Set when |
+| :---: | --- | --- |
+| C | `carry` | The ninth bit of the extended sum or difference indicates unsigned carry or borrow. |
+| Z | `zero` | All eight result bits are zero. |
+| N | `negative` | Bit 7 of the result is 1. |
+| V | `overflow` | The signed sum or difference falls outside −128 through +127. |
+
+For example, `0xFF + 0x01` produces `0x00` with `CZNV = 1100`. The unsigned sum is 256, while the signed sum is −1 + 1 = 0. In contrast, `0x7F + 0x01` produces `0x80` with `CZNV = 0011` because +128 exceeds the signed range. Reserved opcodes return zero with `CZNV = 0100`.
+
+### Verification results
+
+| Simulation | Coverage | Passed | Failed |
+| --- | --- | ---: | ---: |
+| Directed | Arithmetic boundaries, bitwise operations and reserved opcodes | 17 | 0 |
+| Exhaustive | 256 values of A × 256 values of B × 8 opcodes | 524,288 | 0 |
+
+The exhaustive testbench checks the result and all four flags against a reference model for each input combination. The model uses 32-bit integers to check carry, borrow and signed overflow before truncation. It derives zero and negative from the expected 8-bit result. A case-inequality comparison (`!==`) also catches unknown or high-impedance output bits.
+
+The exhaustive run reports cumulative errors after each opcode and requires exactly 524,288 checks with zero mismatches to pass.
+
+### Run the ALU simulations
+
+Run these commands from the repository root with Icarus Verilog. Compile each testbench separately because both define a module named `tb`.
+
+**Exhaustive verification**
+
+```sh
+iverilog -g2012 -s tb -o alu_exhaustive.vvp alu/alu-design.sv alu/alu_self_verification_testbench_FULL_TEST.sv
+vvp alu_exhaustive.vvp
+```
+
+**Directed verification with waveforms**
+
+```sh
+iverilog -g2012 -s tb -o alu_directed.vvp alu/alu-design.sv alu/alu_self_verification_testbench.sv
+vvp alu_directed.vvp
+gtkwave dump.vcd
+```
+
+GTKWave is optional. To investigate an exhaustive failure, reproduce the reported operands and opcode in the directed testbench. Inspect `result` and the four flags alongside the internal arithmetic results. The exhaustive testbench skips waveform generation.
 
 ## Traffic light controller
 
@@ -57,11 +101,3 @@ PASS: 44 clock-edge checks; reset, five-cycle timing, state sequence and restart
 ```
 
 Open the generated waveform with `gtkwave dump.vcd` to inspect `clk`, `reset`, `dut.timer.count`, `dut.advance_wire`, and `q`.
-
-## Compile the ALU
-
-The ALU currently has no testbench. This command checks syntax and module connections only.
-
-```sh
-iverilog -g2012 -t null -s ALU_top_module alu/alu-design.sv
-```
