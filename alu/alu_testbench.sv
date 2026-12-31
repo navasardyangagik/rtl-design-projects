@@ -1,5 +1,5 @@
 // Stimulus-Only Testbench with Waveform-Based Verification
-`timescale 1ns/1pa
+`timescale 1ns/1ps
 
 module tb;
     reg [7:0] A;
